@@ -1,0 +1,9 @@
+[{
+	"modid": "${mod_id}",
+	"name": "${mod_name}",
+	"description": "Makes Distant Horizons LODs render through OptiFine shader packs that support DH (dh_terrain / dh_water programs).",
+	"version": "${mod_version}",
+	"mcversion": "1.12.2",
+	"authorList": ["zocker_160"],
+	"dependencies": ["distanthorizons"]
+}]
