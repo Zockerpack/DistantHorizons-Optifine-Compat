@@ -1,0 +1,15 @@
+apply from: 'gradle/scripts/helpers.gradle'
+
+// Compile-time stubs for OptiFine's (non-obfuscated) net.optifine.shaders classes.
+// The real OptiFine jar is notch-obfuscated and must not be put on the compile classpath.
+sourceSets {
+    optifineStubs {
+        java.srcDir 'src/optifineStubs/java'
+    }
+}
+
+dependencies {
+    // Distant Horizons 1.12.2 (GTNH build). Only DH's own (non-Minecraft) API/core classes are referenced.
+    compileOnly files('libs/DistantHorizons-3.4.1-1.12.2-forge.jar')
+    compileOnly sourceSets.optifineStubs.output
+}
