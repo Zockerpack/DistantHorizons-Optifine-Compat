@@ -30,6 +30,10 @@ public class OptiFineDhShaderProgram implements IDhApiShaderProgram
 	
 	private Program currentProgram()
 	{
+		if (DhRenderBridge.inShadowPass)
+		{
+			return ShaderHooks.dhShadow;
+		}
 		if (DhRenderBridge.currentPass == EDhApiRenderPass.TRANSPARENT && ShaderHooks.dhWater != null && ShaderHooks.dhWater.getId() != 0)
 		{
 			return ShaderHooks.dhWater;
@@ -80,8 +84,8 @@ public class OptiFineDhShaderProgram implements IDhApiShaderProgram
 		// DH calls this twice per pass (once as override, once as the frame's program)
 		DhRenderBridge.pushMatrices();
 		
-		// DH set MC's framebuffer size, OptiFine's gbuffers may be scaled
-		if (Shaders.renderWidth > 0 && Shaders.renderHeight > 0)
+		// DH set MC's framebuffer size, OptiFine's gbuffers may be scaled (DH leaves the shadow viewport alone)
+		if (!DhRenderBridge.inShadowPass && Shaders.renderWidth > 0 && Shaders.renderHeight > 0)
 		{
 			GlStateManager.viewport(0, 0, Shaders.renderWidth, Shaders.renderHeight);
 		}

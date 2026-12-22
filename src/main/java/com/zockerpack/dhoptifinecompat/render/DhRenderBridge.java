@@ -4,6 +4,7 @@ import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShaderProgram;
+import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShadowCullingFrustum;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeApplyShaderRenderEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeDeferredRenderEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeFogRenderEvent;
@@ -57,12 +58,15 @@ public final class DhRenderBridge
 
 	static final OptiFineDhFramebuffer FRAMEBUFFER = new OptiFineDhFramebuffer();
 	static final OptiFineDhShaderProgram PROGRAM = new OptiFineDhShaderProgram();
+	static final OptiFineShadowFrustum SHADOW_FRUSTUM = new OptiFineShadowFrustum();
 
 	private static final String API_USER = "dhoptifinecompat";
 
 	// per DH render pass state
 	static boolean inDhPass = false;
 	static EDhApiRenderPass currentPass = EDhApiRenderPass.OPAQUE;
+	/** true while DH renders into OptiFine's shadow map with dh_shadow */
+	static boolean inShadowPass = false;
 	static int targetFramebuffer = 0;
 	private static Program savedProgram;
 	private static int savedDepthAttachment = -1;
@@ -185,7 +189,14 @@ public final class DhRenderBridge
 
 		if (Shaders.isShadowPass)
 		{
-			event.cancelEvent();
+			// LODs cast shadows only if the pack has dh_shadow; water LODs never do
+			if (deferred || !ShaderHooks.dhProgramsAvailable() || !ShaderHooks.dhShadowAvailable() || !OptiFineShadowState.capture())
+			{
+				event.cancelEvent();
+				return;
+			}
+			// cull against the shadow map; DH looks this up while building the shadow render list
+			OverrideInjector.INSTANCE.bind(IDhApiShadowCullingFrustum.class, SHADOW_FRUSTUM);
 			return;
 		}
 
@@ -208,8 +219,10 @@ public final class DhRenderBridge
 		OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, FRAMEBUFFER);
 		OverrideInjector.INSTANCE.unbind(IDhApiShaderProgram.class, PROGRAM);
 		inDhPass = false;
+		inShadowPass = false;
 
-		if (!shouldRenderThroughShaderPack())
+		boolean shadowPass = isShaderPackActive() && Shaders.isShadowPass;
+		if (shadowPass ? !(ShaderHooks.dhProgramsAvailable() && ShaderHooks.dhShadowAvailable()) : !shouldRenderThroughShaderPack())
 		{
 			return;
 		}
@@ -226,7 +239,15 @@ public final class DhRenderBridge
 		savedDepthAttachment = -1;
 		depthSwapped = false;
 
-		UNIFORMS.update(params);
+		if (shadowPass)
+		{
+			// OptiFine's shadow framebuffer, viewport and matrices are already set up, nothing to swap
+			inShadowPass = true;
+		}
+		else
+		{
+			UNIFORMS.update(params);
+		}
 
 		OverrideInjector.INSTANCE.bind(IDhApiFramebuffer.class, FRAMEBUFFER);
 		OverrideInjector.INSTANCE.bind(IDhApiShaderProgram.class, PROGRAM);
@@ -237,6 +258,13 @@ public final class DhRenderBridge
 	{
 		if (!inDhPass)
 		{
+			return;
+		}
+
+		if (inShadowPass)
+		{
+			// LODs go straight into OptiFine's shadow map, which must not be cleared
+			event.cancelEvent();
 			return;
 		}
 
@@ -261,6 +289,26 @@ public final class DhRenderBridge
 			return;
 		}
 		inDhPass = false;
+
+		if (inShadowPass)
+		{
+			inShadowPass = false;
+			try
+			{
+				restoreAfterDhPass();
+				// DH clears the bound framebuffer's depth right after this event when it renders into
+				// MC's/OptiFine's framebuffer, which would erase the shadow map. A clear respects the
+				// depth mask, and DH restores the mask through GlStateManager afterwards.
+				GlStateManager.depthMask(false);
+			}
+			finally
+			{
+				OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, FRAMEBUFFER);
+				OverrideInjector.INSTANCE.unbind(IDhApiShaderProgram.class, PROGRAM);
+				OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, SHADOW_FRUSTUM);
+			}
+			return;
+		}
 
 		try
 		{
@@ -334,7 +382,7 @@ public final class DhRenderBridge
 		popMatrices();
 
 		// viewport (DH sets MC's framebuffer size, OptiFine may render at a different scale)
-		if (Shaders.isRenderingDfb && Shaders.renderWidth > 0 && Shaders.renderHeight > 0)
+		if (!inShadowPass && !Shaders.isShadowPass && Shaders.isRenderingDfb && Shaders.renderWidth > 0 && Shaders.renderHeight > 0)
 		{
 			GlStateManager.viewport(0, 0, Shaders.renderWidth, Shaders.renderHeight);
 		}
@@ -359,9 +407,11 @@ public final class DhRenderBridge
 			// DH threw half way through its pass (it catches & logs that itself), undo our changes
 			inDhPass = false;
 			restoreAfterDhPass();
+			inShadowPass = false;
 			OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, FRAMEBUFFER);
 			OverrideInjector.INSTANCE.unbind(IDhApiShaderProgram.class, PROGRAM);
 		}
+		OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, SHADOW_FRUSTUM);
 		
 		if (Shaders.shaderPackLoaded && Shaders.activeProgramID > 0)
 		{
@@ -390,12 +440,13 @@ public final class DhRenderBridge
 		}
 		matricesPushed = true;
 
+		// shadow pass: OptiFine's shadow camera, so gl_ModelViewMatrix etc. match the pack's shadow programs
 		GlStateManager.matrixMode(GL11.GL_PROJECTION);
 		GlStateManager.pushMatrix();
-		GL11.glLoadMatrix(UNIFORMS.projection);
+		GL11.glLoadMatrix(inShadowPass ? OptiFineShadowState.PROJECTION : UNIFORMS.projection);
 		GlStateManager.matrixMode(GL11.GL_MODELVIEW);
 		GlStateManager.pushMatrix();
-		GL11.glLoadMatrix(UNIFORMS.modelView);
+		GL11.glLoadMatrix(inShadowPass ? OptiFineShadowState.MODEL_VIEW : UNIFORMS.modelView);
 	}
 
 	private static void popMatrices()

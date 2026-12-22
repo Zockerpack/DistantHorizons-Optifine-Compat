@@ -19,6 +19,7 @@ public final class ShaderHooks
 {
 	public static final String PROGRAM_DH_TERRAIN = "dh_terrain";
 	public static final String PROGRAM_DH_WATER = "dh_water";
+	public static final String PROGRAM_DH_SHADOW = "dh_shadow";
 
 	/** Texture units used for dhDepthTex0 / dhDepthTex1. OptiFine itself only uses units 0-15. */
 	public static final int UNIT_DH_DEPTH_0 = 16;
@@ -27,6 +28,7 @@ public final class ShaderHooks
 	/** Set by {@link #registerPrograms} while OptiFine's Shaders class initializes. */
 	public static Program dhTerrain;
 	public static Program dhWater;
+	public static Program dhShadow;
 
 	/** program currently being compiled/linked by OptiFine's setupProgram */
 	private static Program programInSetup;
@@ -63,12 +65,46 @@ public final class ShaderHooks
 		// same fallback chain as Iris: dh_water falls back to dh_terrain, dh_terrain has no fallback
 		dhTerrain = programs.makeGbuffers(PROGRAM_DH_TERRAIN, programs.getProgramNone());
 		dhWater = programs.makeGbuffers(PROGRAM_DH_WATER, dhTerrain);
-		DhOptiFineCompat.LOGGER.info("Registered OptiFine shader programs [{}] and [{}]", PROGRAM_DH_TERRAIN, PROGRAM_DH_WATER);
+		// no fallback: without dh_shadow LODs simply don't cast shadows (same as Iris)
+		dhShadow = programs.makeShadow(PROGRAM_DH_SHADOW, programs.getProgramNone());
+		DhOptiFineCompat.LOGGER.info("Registered OptiFine shader programs [{}], [{}] and [{}]", PROGRAM_DH_TERRAIN, PROGRAM_DH_WATER, PROGRAM_DH_SHADOW);
 	}
 
 	public static boolean isDhProgram(Program program)
 	{
-		return program != null && (program == dhTerrain || program == dhWater);
+		return program != null && (program == dhTerrain || program == dhWater || program == dhShadow);
+	}
+	
+	/** @return true if the loaded shader pack provides an enabled dh_shadow program */
+	public static boolean dhShadowAvailable()
+	{
+		return dhShadow != null && dhShadow.getId() != 0;
+	}
+	
+	
+	
+	//============================//
+	// useProgram in shadow pass  //
+	//============================//
+	
+	/** the program passed to the current OptiFine useProgram call */
+	private static Program requestedProgram;
+	
+	public static void onUseProgramRequest(Program program) { requestedProgram = program; }
+	
+	/**
+	 * OptiFine replaces every program with ProgramShadow during the shadow pass.
+	 * Let dh_shadow through, everything else keeps OptiFine's behavior.
+	 */
+	public static Program overrideShadowPassProgram(Program program)
+	{
+		Program requested = requestedProgram;
+		requestedProgram = null;
+		if (Shaders.isShadowPass && requested != null && requested == dhShadow && dhShadowAvailable())
+		{
+			return dhShadow;
+		}
+		return program;
 	}
 
 	/** @return true if the loaded shader pack provides a usable dh_terrain program */
@@ -195,6 +231,10 @@ public final class ShaderHooks
 		if (dhProgramsAvailable())
 		{
 			DhOptiFineCompat.LOGGER.info("Shader pack provides [{}], Distant Horizons LODs will be rendered through it.", PROGRAM_DH_TERRAIN);
+			if (dhShadowAvailable())
+			{
+				DhOptiFineCompat.LOGGER.info("Shader pack provides [{}], Distant Horizons LODs will cast shadows.", PROGRAM_DH_SHADOW);
+			}
 		}
 		else
 		{

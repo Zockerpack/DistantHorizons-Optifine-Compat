@@ -7,6 +7,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -56,6 +58,23 @@ public abstract class MixinShaders
 	private static CharSequence dhoptifinecompat$patchVertexSource(CharSequence source)
 	{
 		return ShaderHooks.patchVertexSource(source);
+	}
+	
+	@Inject(method = "useProgram", at = @At("HEAD"))
+	private static void dhoptifinecompat$useProgramHead(Program program, CallbackInfo ci)
+	{
+		ShaderHooks.onUseProgramRequest(program);
+	}
+	
+	/** runs after OptiFine forced ProgramShadow in the shadow pass, at "if (activeProgram == program)" */
+	@ModifyVariable(
+		method = "useProgram",
+		at = @At(value = "FIELD", target = "Lnet/optifine/shaders/Shaders;activeProgram:Lnet/optifine/shaders/Program;", opcode = Opcodes.GETSTATIC, ordinal = 0),
+		argsOnly = true
+	)
+	private static Program dhoptifinecompat$allowDhShadow(Program program)
+	{
+		return ShaderHooks.overrideShadowPassProgram(program);
 	}
 	
 	@Inject(method = "useProgram", at = @At("RETURN"))
