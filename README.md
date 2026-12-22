@@ -6,6 +6,12 @@ A client-side Forge mod for Minecraft 1.12.2. It lets OptiFine shader packs rend
 Without it, Distant Horizons only supports shaders through Iris, which doesn't exist for 1.12.2.
 This mod fills that gap for OptiFine.
 
+## Showcase
+
+![Desert and savanna with Distant Horizons LODs and an OptiFine shader pack](images/screenshot-desert.png)
+
+![Plains and ocean with Distant Horizons LODs and an OptiFine shader pack](images/screenshot-plains.png)
+
 ## What it does
 
 - Tells Distant Horizons that a shader mod is active, so it switches to its shader render path
