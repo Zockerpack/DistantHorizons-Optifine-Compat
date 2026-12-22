@@ -48,3 +48,8 @@ options.txt
 /classes/
 #custom
 *.tmp
+
+.directory
+
+*.jar
+*.jar.src.zip
