@@ -38,7 +38,7 @@ exact versions**:
 |---|---|
 | Minecraft | 1.12.2 (Forge) |
 | OptiFine | `OptiFine_1.12.2_HD_U_G6_pre1` |
-| Distant Horizons | `3.4.1` (`DistantHorizons-3.4.1-1.12.2-forge.jar`) |
+| Distant Horizons | `3.4.1`, `3.5.0` |
 | MixinBooter | 12.7 or newer |
 
 Any other version of OptiFine or Distant Horizons will most likely crash or not render
