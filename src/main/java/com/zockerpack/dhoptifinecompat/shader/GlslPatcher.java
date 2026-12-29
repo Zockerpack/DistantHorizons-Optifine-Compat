@@ -62,12 +62,23 @@ public final class GlslPatcher
 		// DH's light coordinates are already normalized, texture coordinates don't exist
 		src = src.replaceAll("\\bgl_TextureMatrix\\s*\\[\\s*\\d+\\s*\\]", "mat4(1.0)");
 
+		// Packs often keep vertex and fragment code in one file (#ifdef VERTEX_SHADER / FRAGMENT_SHADER),
+		// so the source can contain several main() of which only one survives the preprocessor:
+		// initialize the DH attributes in every one of them, not just the first.
 		Matcher mainMatcher = MAIN.matcher(src);
-		if (!mainMatcher.find())
+		StringBuffer withInit = new StringBuffer();
+		int mains = 0;
+		while (mainMatcher.find())
+		{
+			mainMatcher.appendReplacement(withInit, Matcher.quoteReplacement(mainMatcher.group() + "\n    dhcompat_init();\n"));
+			mains++;
+		}
+		if (mains == 0)
 		{
 			throw new IllegalArgumentException("No main() found in DH vertex shader");
 		}
-		src = src.substring(0, mainMatcher.end()) + "\n    dhcompat_init();\n" + src.substring(mainMatcher.end());
+		mainMatcher.appendTail(withInit);
+		src = withInit.toString();
 
 		String header = ""
 			+ attributeKeyword + " vec4 " + ATTR_POSITION + ";\n"
