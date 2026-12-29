@@ -6,6 +6,10 @@ A client-side Forge mod for Minecraft 1.12.2. It lets OptiFine shader packs rend
 Without it, Distant Horizons only supports shaders through Iris, which doesn't exist for 1.12.2.
 This mod fills that gap for OptiFine.
 
+**NOTE:** this mod is primarily made with my custom version of [MakeUpUltraFast](https://github.com/Zockerpack/MakeUpUltraFast) shader in mind. For any other shader YMMV (as in: it will probably not work).
+
+PRs for other shaders are welcome, but it **must not** break compatibility with my own.
+
 ## Showcase
 
 ![Desert and savanna with Distant Horizons LODs and an OptiFine shader pack](images/screenshot-desert.png)
@@ -36,10 +40,11 @@ exact versions**:
 
 | Mod | Version |
 |---|---|
-| Minecraft | 1.12.2 (Forge) |
+| Minecraft | 1.12.2 Forge |
 | OptiFine | `OptiFine_1.12.2_HD_U_G6_pre1` |
 | Distant Horizons | `3.4.1`, `3.5.0` |
 | MixinBooter | 12.7 or newer |
+| Shader | [MakeUpUltraFast](https://github.com/Zockerpack/MakeUpUltraFast) |
 
 Any other version of OptiFine or Distant Horizons will most likely crash or not render
 correctly.
