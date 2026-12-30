@@ -120,9 +120,45 @@ public final class GlslPatcher
 		int depth = 0;
 		int insertLine = -1; // insert *after* this line
 		int pendingExtensionLine = -1;
+		boolean inBlockComment = false;
 		for (int i = 0; i < lines.length; i++)
 		{
 			String line = lines[i].trim();
+
+			// Only #extension directives that come before any real code matter: GLSL requires
+			// them before non-preprocessor tokens, so one that appears later (e.g. inside an
+			// #ifdef FRAGMENT_SHADER block of an included file) is already after code in the
+			// original source. Stop at the first code line, otherwise the declarations end up
+			// after code that uses them.
+			if (inBlockComment)
+			{
+				int end = line.indexOf("*/");
+				if (end < 0)
+				{
+					continue;
+				}
+				inBlockComment = false;
+				line = line.substring(end + 2).trim();
+			}
+			if (line.startsWith("/*"))
+			{
+				int end = line.indexOf("*/", 2);
+				if (end < 0)
+				{
+					inBlockComment = true;
+					continue;
+				}
+				line = line.substring(end + 2).trim();
+			}
+			if (line.isEmpty() || line.startsWith("//"))
+			{
+				continue;
+			}
+			if (!line.startsWith("#"))
+			{
+				break;
+			}
+
 			if (line.startsWith("#"))
 			{
 				String directive = line.substring(1).trim();
